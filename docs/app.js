@@ -138,25 +138,28 @@ function renderOrder() {
   $('#order').classList.toggle('hidden', !orders.length);
 }
 
-// ── '체결 못함' 버튼: GitHub에 그날 종가에서 다시 시작하라고 요청 ──
+// ── '체결 못함' 버튼: GitHub에 그날 체결을 취소하라고 요청 ──
 const REPO = 'eomxx004/qqqm-jordan';
 const pending = () => JSON.parse(localStorage.getItem('unfilledPending') || '{}');
 
 function renderFills() {
   const fills = data.fills || [], p = pending();
-  $('#fillsWrap').classList.toggle('hidden', !fills.length);
+  const recentDone = (data.corrections || []).filter(d => Date.parse(data.live.date) - Date.parse(d) <= 5 * 864e5);
+  $('#fillsWrap').classList.toggle('hidden', !fills.length && !recentDone.length);
+  $('#fillsHint').classList.toggle('hidden', !fills.length);
   $('#fills').innerHTML = fills.map(f => {
     const done = (data.corrections || []).includes(f.date), asked = p[f.date] && !done;
     return `<li><span>${f.date.slice(5).replace('-', '/')}${f.today ? ' (오늘 장중)' : ''} · <b>${usd(f.price)}</b> ${f.side === 'BUY' ? '매수' : '매도'}<br><span class="reason">${esc(f.why)}</span></span>
       <span><button data-date="${f.date}" ${asked ? 'disabled' : ''}>${asked ? '요청됨 · 반영 중' : '체결 못함'}</button></span></li>`;
   }).join('');
+  $('#fills').innerHTML += recentDone.map(d => `<li><span>${d.slice(5).replace('-', '/')} 체결 못함</span><span>반영됨 ✓</span></li>`).join('');
   $('#fills').querySelectorAll('button[data-date]').forEach(b => b.onclick = () => markUnfilled(b.dataset.date, b));
 }
 
 async function markUnfilled(date, btn) {
   const token = localStorage.getItem('ghToken');
   if (!token) { alert("먼저 아래 '체결 못함 버튼 설정'에 GitHub 토큰을 저장해 주세요."); $('#ghToken').scrollIntoView({ behavior: 'smooth' }); return; }
-  if (!confirm(`${date} 체결을 취소하고, 그날 종가 위치에서 다시 계산할까요?\n(두 분 폰 모두에 반영돼요)`)) return;
+  if (!confirm(`${date} 체결을 취소하고, 같은 가격의 주문을 다시 걸어둘까요?\n(두 분 폰 모두에 반영돼요)`)) return;
   btn.disabled = true; btn.textContent = '요청 중…';
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/update.yml/dispatches`, {

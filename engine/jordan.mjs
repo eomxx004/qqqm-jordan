@@ -16,7 +16,8 @@ export const DEFAULTS = {
   panicCount: 4,       // 최근 1개월 안에 마삼 4회 → 공황
   panicWaitMonths: 2,  // 마지막 마삼 후 2개월 + 1일
   panicWaitDays: 1,
-  rebaseDates: [],     // 그날 종가에서 다시 시작할 날짜 (docs/data/corrections.json에서 읽음)
+  rebaseDates: [],     // 그날 종가 위치에서 새로 시작할 날짜
+  unfilledDates: [],   // '체결 못함' 날짜: 그날 장중 체결을 없던 것으로 (docs/data/corrections.json)
   panicAllowsOtherExits: true,  // 공황 대기 중에도 V자 반등/8일 연속 상승이면 전량 매수 (사용자 확정)
 };
 
@@ -85,7 +86,10 @@ export function step(prev, bar, cfg = DEFAULTS) {
     const low = Math.min(bar.low ?? bar.close, bar.close);
     const lowDD = (s.ath - low) / s.ath * 100;
     s.lowDD = Math.max(s.lowDD, lowDD);
-    if (lowDD > s.maxDD) {
+    // '체결 못함': 비중과 주문 구간을 그대로 두어 같은 가격의 주문이 다음 날에도 남는다
+    if ((cfg.unfilledDates || []).includes(bar.date)) {
+      if (lowDD > s.maxDD) reasons.push('체결 못함 → 같은 주문 유지');
+    } else if (lowDD > s.maxDD) {
       const from = s.maxDD; s.maxDD = lowDD;
       if (s.mode === 'STAKE') {
         const st = cfg.stakeStep;
@@ -186,10 +190,10 @@ export function markRebased(signal, state, prevSignal) {
   signal.trades = [];
   signal.stock = state.stock; signal.mode = state.mode;
   signal.delta = 0; signal.action = 'HOLD';
-  signal.reasons = [`체결 못함 → 종가 위치에서 다시 시작 (주식 ${state.stock}%${before !== state.stock ? `, 이전 ${before}%` : ''})`];
+  signal.reasons = [`종가 위치에서 새로 시작 (주식 ${state.stock}%${before !== state.stock ? `, 이전 ${before}%` : ''})`];
 }
 
-// cfg.rebaseDates: '체결 못함' 등으로 그날 종가에서 다시 시작할 날짜들
+// cfg.rebaseDates: 그날 종가 위치에서 새로 시작할 날짜들
 export function run(bars, cfg = DEFAULTS) {
   let state = initialState();
   const signals = [];
